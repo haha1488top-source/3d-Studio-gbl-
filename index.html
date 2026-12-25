@@ -1,1 +1,1212 @@
-///3d studio
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D-Студія & Експортер GLB</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .panel-scroll::-webkit-scrollbar { width: 5px; }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.5);
+      border-radius: 9999px;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-50">
+
+  <!-- Global Error Diagnostic Banner -->
+  <div id="error-banner" class="hidden fixed top-16 left-3 right-3 z-[100] bg-red-950/95 border border-red-400 text-red-100 px-4 py-3 rounded-xl text-xs font-mono shadow-2xl"></div>
+
+  <!-- 3D Viewport -->
+  <div id="canvas-wrap" class="fixed inset-0 z-0"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="pointer-events-auto flex items-center gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/60 rounded-2xl px-3.5 py-2 shadow-xl">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0"></span>
+      <div class="flex flex-col leading-tight">
+        <span class="text-[10px] font-semibold text-slate-400">Меші</span>
+        <span id="stat-meshes" class="text-xs font-extrabold text-slate-50">0</span>
+      </div>
+      <div class="w-px h-5 bg-slate-700/70"></div>
+      <div class="flex flex-col leading-tight">
+        <span class="text-[10px] font-semibold text-slate-400">Трикут.</span>
+        <span id="stat-tris" class="text-xs font-extrabold text-slate-50">0</span>
+      </div>
+      <div class="w-px h-5 bg-slate-700/70"></div>
+      <div class="flex flex-col leading-tight">
+        <span class="text-[10px] font-semibold text-slate-400">Анім.</span>
+        <span id="stat-anims" class="text-xs font-extrabold text-sky-400">0</span>
+      </div>
+    </div>
+
+    <button id="btn-panel" type="button" class="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-900/90 hover:bg-slate-800 active:scale-95 transition text-slate-50 border border-slate-700/70 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-xl">
+      ⚙️ Панель
+    </button>
+  </header>
+
+  <!-- Always-Visible Floating Export Button -->
+  <button id="fab-export" type="button" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2 px-5 py-3 rounded-2xl border border-sky-400/50 bg-gradient-to-r from-indigo-600 via-sky-600 to-cyan-500 hover:brightness-110 active:scale-95 transition text-white text-sm font-extrabold shadow-[0_10px_28px_rgba(6,182,212,0.45)] whitespace-nowrap">
+    📦 Експорт .GLB
+  </button>
+
+  <!-- Side Control Panel (Hidden on mobile by default, flex on sm+) -->
+  <aside id="side-panel" class="hidden sm:flex fixed top-3 right-3 bottom-3 w-[min(330px,calc(100vw-24px))] z-40 flex-col bg-slate-900/95 backdrop-blur-xl border border-slate-700/70 rounded-2xl shadow-2xl overflow-hidden">
+    <!-- Header -->
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900 shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center text-xs font-extrabold text-white shadow">3D</div>
+        <div>
+          <div class="text-sm font-extrabold text-slate-50 leading-tight">3D-Студія GLB</div>
+          <div class="text-[11px] text-slate-400">Three.js 0.169 • CS2 Rig • GLB</div>
+        </div>
+      </div>
+      <button id="btn-close-panel" type="button" aria-label="Закрити" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-bold flex items-center justify-center">
+        ✕
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div class="panel-scroll flex-1 overflow-y-auto p-3 space-y-3">
+      <!-- Models -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">3D-Моделі (10)</span>
+          <span id="active-model-name" class="text-[11px] font-bold text-sky-400">LEGO Стів</span>
+        </div>
+        <div id="model-grid" class="grid grid-cols-2 gap-1.5"></div>
+      </div>
+
+      <!-- Animations -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Анімації</span>
+          <button id="btn-play-pause" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">
+            ⏸ Пауза
+          </button>
+        </div>
+        <div id="anim-buttons" class="flex flex-wrap gap-1.5"></div>
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+            <span>Швидкість</span>
+            <strong id="speed-val" class="text-sky-400">1.00x</strong>
+          </div>
+          <input id="speed-slider" type="range" min="0.1" max="2.5" step="0.05" value="1" class="w-full accent-indigo-500 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- Colors -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Кольори</span>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer">
+            <span>Основний</span>
+            <input id="color-primary" type="color" value="#0096c7" class="w-6 h-6 bg-transparent border-0 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer">
+            <span>Акцент</span>
+            <input id="color-accent" type="color" value="#3b2c85" class="w-6 h-6 bg-transparent border-0 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Viewport Options -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+        <label class="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
+          <span>Автообертання</span>
+          <input id="chk-autorotate" type="checkbox" class="w-4 h-4 accent-indigo-500 cursor-pointer" />
+        </label>
+        <label class="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
+          <span>Сітка (Wireframe)</span>
+          <input id="chk-wireframe" type="checkbox" class="w-4 h-4 accent-indigo-500 cursor-pointer" />
+        </label>
+        <label class="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
+          <span>Підлога (Grid)</span>
+          <input id="chk-grid" type="checkbox" checked class="w-4 h-4 accent-indigo-500 cursor-pointer" />
+        </label>
+        <button id="btn-reset-cam" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100">
+          🎯 Скинути камеру
+        </button>
+      </div>
+    </div>
+
+    <!-- Fixed Footer -->
+    <div class="p-3 border-t border-slate-800 bg-slate-900 shrink-0">
+      <button id="btn-panel-export" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-sky-600 to-cyan-500 hover:brightness-110 active:scale-95 transition text-white text-xs font-extrabold shadow-lg">
+        📦 Експорт .GLB
+      </button>
+    </div>
+  </aside>
+
+  <!-- Two-Stage Export Modal (z-[60]) -->
+  <div id="export-modal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm items-end sm:items-center justify-center p-3.5">
+    <div class="w-full max-w-lg bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-sm font-extrabold text-cyan-400">📦 Експорт .GLB готовий</span>
+        <button id="btn-close-export" type="button" aria-label="Закрити" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold">
+          ✕
+        </button>
+      </div>
+      <div id="export-meta" class="text-xs text-slate-200 bg-slate-950 border border-slate-800 px-3 py-2.5 rounded-xl">
+        Підготовка файлу...
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <a id="link-download" href="#" download="lego-steve.glb" class="flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold text-center transition">
+          ⬇️ Скачати .GLB на телефон
+        </a>
+        <button id="btn-share" type="button" class="flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold text-center transition">
+          📤 Поділитися / У Файли / Drive
+        </button>
+        <button id="btn-copy-b64" type="button" class="flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-extrabold text-center transition">
+          📋 Скопіювати Base64
+        </button>
+      </div>
+      <div id="copy-status" class="text-xs font-bold text-emerald-400 text-center min-h-[16px]"></div>
+    </div>
+  </div>
+
+  <!-- Global Error Handler & Immediate UI Bindings -->
+  <script>
+    (function () {
+      const errBanner = document.getElementById('error-banner');
+      window.__showErr = function (msg) {
+        errBanner.textContent = '⚠️ ' + msg;
+        errBanner.classList.remove('hidden');
+      };
+      window.onerror = function (m, s, l) {
+        window.__showErr(m + ' (рядок ' + l + ')');
+      };
+      window.addEventListener('unhandledrejection', function (e) {
+        window.__showErr((e.reason && e.reason.message) ? e.reason.message : String(e.reason));
+      });
+
+      const sidePanel = document.getElementById('side-panel');
+      const exportModal = document.getElementById('export-modal');
+
+      function togglePanel(forceOpen) {
+        const isHidden = sidePanel.classList.contains('hidden');
+        const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
+        if (shouldOpen) {
+          sidePanel.classList.remove('hidden');
+          sidePanel.classList.add('flex');
+        } else {
+          sidePanel.classList.add('hidden');
+          sidePanel.classList.remove('flex');
+        }
+      }
+      window.__togglePanel = togglePanel;
+
+      document.getElementById('btn-panel').addEventListener('click', function () {
+        togglePanel();
+      });
+      document.getElementById('btn-close-panel').addEventListener('click', function () {
+        togglePanel(false);
+      });
+      document.getElementById('btn-close-export').addEventListener('click', function () {
+        exportModal.classList.add('hidden');
+        exportModal.classList.remove('flex');
+      });
+      exportModal.addEventListener('click', function (e) {
+        if (e.target === exportModal) {
+          exportModal.classList.add('hidden');
+          exportModal.classList.remove('flex');
+        }
+      });
+    })();
+  </script>
+
+  <!-- Three.js 0.169.0 Engine, 10 Procedural Models & GLB Exporter -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    const showErr = window.__showErr || ((m) => console.error(m));
+
+    // === SCENE, CAMERA, RENDERER ===
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(0, 2.7, 5.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 1.9, 0);
+
+    // Soft Studio Lighting
+    scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 0.95));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    keyLight.position.set(5, 9, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    rimLight.position.set(-6, 5, -6);
+    scene.add(rimLight);
+
+    const grid = new THREE.GridHelper(16, 16, 0x334155, 0x1e293b);
+    scene.add(grid);
+
+    // === STATE ===
+    let activeRoot = null;
+    let currentClips = [];
+    let mixer = null;
+    let activeAction = null;
+    let isPlaying = true;
+    let animSpeed = 1.0;
+    let wireframeMode = false;
+    let currentModelId = 'lego-steve';
+
+    let lastBlobUrl = null;
+    let lastBlob = null;
+    let lastFileName = 'lego-steve.glb';
+    let lastBase64 = '';
+
+    // === HELPERS ===
+    function mat(color, roughness = 0.55, metalness = 0.1) {
+      return new THREE.MeshStandardMaterial({ color, roughness, metalness, wireframe: wireframeMode });
+    }
+
+    function eulerTrack(name, times, eulers) {
+      const q = new THREE.Quaternion();
+      const e = new THREE.Euler(0, 0, 0, 'XYZ');
+      const vals = [];
+      for (const [x, y, z] of eulers) {
+        e.set(x, y, z, 'XYZ');
+        q.setFromEuler(e);
+        vals.push(q.x, q.y, q.z, q.w);
+      }
+      return new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, vals);
+    }
+
+    function posTrack(name, times, positions) {
+      const vals = [];
+      for (const p of positions) vals.push(p[0], p[1], p[2]);
+      return new THREE.VectorKeyframeTrack(`${name}.position`, times, vals);
+    }
+
+    function scaleTrack(name, times, scales) {
+      const vals = [];
+      for (const s of scales) vals.push(s[0], s[1], s[2]);
+      return new THREE.VectorKeyframeTrack(`${name}.scale`, times, vals);
+    }
+
+    // =========================================================================
+    // 1. LEGO STEVE (Authentic Geometry + Right-Handed CS2 Deagle Rig)
+    // Facing +Z => RightArm is at x = -0.76, LeftArm is at x = +0.76
+    // =========================================================================
+    function makePixelTex(grid8, palette) {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          ctx.fillStyle = palette[grid8[y][x]] || '#d9a77e';
+          ctx.fillRect(x * 8, y * 8, 8, 8);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeSteveTorsoTex(shirtHex) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = shirtHex;
+      ctx.fillRect(0, 0, 128, 128);
+      // Pixel V-neck
+      ctx.fillStyle = '#d9a77e';
+      ctx.fillRect(40, 0, 48, 16);
+      ctx.fillRect(52, 16, 24, 14);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(36, 0, 4, 18);
+      ctx.fillRect(88, 0, 4, 18);
+      ctx.fillRect(48, 16, 4, 16);
+      ctx.fillRect(76, 16, 4, 16);
+      // Tucked hem detail
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(10, 108, 72, 20);
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Authentic LEGO C-clamp hand: CylinderGeometry + TorusGeometry + 2 SphereGeometry tips
+    function buildLegoCClampHand(skinMat) {
+      const hand = new THREE.Group();
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.14, 16), skinMat);
+      peg.position.y = 0.05;
+      hand.add(peg);
+
+      const arc = Math.PI * 1.44;
+      const r = 0.14;
+      const tube = 0.064;
+      // Open downward (-Y), hole along Z
+      const startRot = Math.PI * 0.5 - arc / 2;
+      const claw = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 14, 24, arc), skinMat);
+      claw.position.y = -0.14;
+      claw.rotation.z = startRot;
+      hand.add(claw);
+
+      const tipGeo = new THREE.SphereGeometry(tube, 12, 12);
+      [0, arc].forEach((a) => {
+        const ang = startRot + a;
+        const tip = new THREE.Mesh(tipGeo, skinMat);
+        tip.position.set(Math.cos(ang) * r, -0.14 + Math.sin(ang) * r, 0);
+        hand.add(tip);
+      });
+      return hand;
+    }
+
+    function buildLegoSteve(primaryHex, accentHex) {
+      const root = new THREE.Group();
+      root.name = 'LEGO_Steve';
+
+      const skinHex = '#d9a77e';
+      const skinMat = mat(skinHex, 0.22, 0.04);
+      const shirtMat = mat(primaryHex, 0.25, 0.05);
+      const pantsMat = mat(accentHex, 0.28, 0.05);
+      const recessMat = mat('#1a153a', 0.6, 0.05);
+
+      // Hips & Belt
+      const hips = new THREE.Group();
+      hips.name = 'Hips';
+      hips.position.y = 1.46;
+      root.add(hips);
+
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.24, 0.82), pantsMat);
+      belt.position.y = 0.02;
+      hips.add(belt);
+
+      const hipMid = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.78), pantsMat);
+      hipMid.position.y = -0.22;
+      hips.add(hipMid);
+
+      // Legs (Facing +Z: RightLeg at -X, LeftLeg at +X)
+      function makeLeg(sideX, name) {
+        const leg = new THREE.Group();
+        leg.name = name;
+        leg.position.set(sideX * 0.42, -0.14, 0);
+
+        const joint = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.68, 18), pantsMat);
+        joint.rotation.z = Math.PI / 2;
+        leg.add(joint);
+
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.96, 0.72), pantsMat);
+        shaft.position.y = -0.52;
+        leg.add(shaft);
+
+        // Forward foot protrusion (+Z)
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.32, 0.88), pantsMat);
+        foot.position.set(0, -1.16, 0.08);
+        leg.add(foot);
+
+        // Back anti-studs
+        const backStud = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 14), recessMat);
+        backStud.rotation.x = Math.PI / 2;
+        backStud.position.set(0, -0.52, -0.35);
+        leg.add(backStud);
+
+        const botStud = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 14), recessMat);
+        botStud.position.set(0, -1.31, 0.04);
+        leg.add(botStud);
+
+        return leg;
+      }
+      hips.add(makeLeg(-1, 'RightLeg'));
+      hips.add(makeLeg(1, 'LeftLeg'));
+
+      // Trapezoid Torso
+      const torsoGroup = new THREE.Group();
+      torsoGroup.name = 'Torso';
+      torsoGroup.position.y = 0.14;
+      hips.add(torsoGroup);
+
+      const torsoGeo = new THREE.BoxGeometry(1.56, 1.32, 0.82);
+      const pa = torsoGeo.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        if (pa.getY(i) > 0) pa.setX(i, pa.getX(i) * 0.82);
+      }
+      torsoGeo.computeVertexNormals();
+
+      const frontTorsoMat = new THREE.MeshStandardMaterial({
+        map: makeSteveTorsoTex(primaryHex),
+        roughness: 0.25,
+        metalness: 0.05,
+        wireframe: wireframeMode
+      });
+      const torsoMesh = new THREE.Mesh(torsoGeo, [shirtMat, shirtMat, shirtMat, shirtMat, frontTorsoMat, shirtMat]);
+      torsoMesh.position.y = 0.66;
+      torsoGroup.add(torsoMesh);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 18), shirtMat);
+      neck.position.y = 1.4;
+      torsoGroup.add(neck);
+
+      // 8x8 Pixel-Art Head (Facing +Z)
+      const headGroup = new THREE.Group();
+      headGroup.name = 'Head';
+      headGroup.position.y = 1.5;
+      torsoGroup.add(headGroup);
+
+      const pal = { H: '#331e0d', S: skinHex, W: '#ffffff', E: '#3b2ea3', N: '#b57b58', B: '#4a2c15' };
+      const faceG = [
+        'HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SSSSSSSS',
+        'SWESSEWS', 'SSSNNSSS', 'SSBBBBSS', 'SSBSSBSS'
+      ];
+      const sideG = [
+        'HHHHHHHH', 'HHHHHHHH', 'HHHHHHSS', 'HHHSSSSS',
+        'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS'
+      ];
+      const backG = [
+        'HHHHHHHH', 'HHHHHHHH', 'HHHHHHHH', 'HHHHHHHH',
+        'HHHHHHHH', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS'
+      ];
+      const topG = Array(8).fill('HHHHHHHH');
+      const botG = Array(8).fill('SSSSSSSS');
+
+      const hMats = [
+        new THREE.MeshStandardMaterial({ map: makePixelTex(sideG, pal), roughness: 0.24, wireframe: wireframeMode }),
+        new THREE.MeshStandardMaterial({ map: makePixelTex(sideG.map((r) => r.split('').reverse().join('')), pal), roughness: 0.24, wireframe: wireframeMode }),
+        new THREE.MeshStandardMaterial({ map: makePixelTex(topG, pal), roughness: 0.24, wireframe: wireframeMode }),
+        new THREE.MeshStandardMaterial({ map: makePixelTex(botG, pal), roughness: 0.24, wireframe: wireframeMode }),
+        new THREE.MeshStandardMaterial({ map: makePixelTex(faceG, pal), roughness: 0.24, wireframe: wireframeMode }),
+        new THREE.MeshStandardMaterial({ map: makePixelTex(backG, pal), roughness: 0.24, wireframe: wireframeMode })
+      ];
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(1.26, 1.26, 1.26), hMats);
+      headMesh.position.y = 0.63;
+      headGroup.add(headMesh);
+
+      // Arms: Facing +Z => RightArm at x = -0.76, LeftArm at x = +0.76
+      const armSplay = 0.24;
+      function makeArm(sideX, armName, handName, isRight) {
+        const arm = new THREE.Group();
+        arm.name = armName;
+        arm.position.set(sideX * 0.76, 1.12, 0);
+        // Splay outward: RightArm (-X) rotates -armSplay around Z, LeftArm (+X) rotates +armSplay
+        arm.rotation.z = sideX * armSplay;
+
+        arm.add(new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 14), shirtMat));
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.56, 14), shirtMat);
+        upper.position.y = -0.28;
+        arm.add(upper);
+
+        const elbow = new THREE.Group();
+        elbow.position.y = -0.56;
+        elbow.rotation.x = -0.24;
+        arm.add(elbow);
+
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.44, 14), shirtMat);
+        fore.position.y = -0.22;
+        elbow.add(fore);
+
+        const hand = buildLegoCClampHand(skinMat);
+        hand.name = handName;
+        hand.position.y = -0.46;
+        elbow.add(hand);
+
+        // WeaponSocket STRICTLY inside RightHand (under RightArm at x = -0.76)
+        if (isRight) {
+          const socket = new THREE.Group();
+          socket.name = 'WeaponSocket';
+          socket.position.set(0, -0.14, 0.06);
+          // Oriented so any attached weapon points forward (+Z) when RightArm is raised
+          socket.rotation.set(Math.PI * 0.45, 0, 0);
+          hand.add(socket);
+        }
+        return arm;
+      }
+
+      torsoGroup.add(makeArm(-1, 'RightArm', 'RightHand', true));
+      torsoGroup.add(makeArm(1, 'LeftArm', 'LeftHand', false));
+
+      // === 5 ANIMATIONS FOR LEGO STEVE ===
+      // 1) Deagle_Reload (2.2s, ACTIVE BY DEFAULT): Right-handed CS2 Deagle reload
+      const rT = [0.0, 0.25, 0.55, 0.95, 1.28, 1.44, 1.66, 1.84, 2.02, 2.2];
+      const deagleReloadClip = new THREE.AnimationClip('Deagle_Reload', 2.2, [
+        // RightArm (x = -0.76) holds Deagle, tilts slightly inward/upward during mag swap
+        eulerTrack('RightArm', rT, [
+          [-1.38, 0.14, 0.08],   // CS2 two-handed aim stance
+          [-1.52, 0.26, 0.28],   // Tilt Deagle inward/upward to eject mag
+          [-1.54, 0.28, 0.32],   // Hold tilted while LeftArm reaches belt
+          [-1.50, 0.26, 0.30],   // Hold ready for fresh mag
+          [-1.62, 0.22, 0.22],   // Upward bump as LeftArm slams mag in
+          [-1.46, 0.18, 0.14],   // Settle for slide rack
+          [-1.40, 0.16, 0.10],   // Slide rack pull
+          [-1.52, 0.15, 0.08],   // Slide snap recoil
+          [-1.38, 0.14, 0.08],   // Return to aim
+          [-1.38, 0.14, 0.08]
+        ]),
+        eulerTrack('RightHand', rT, [
+          [0, 0, 0],
+          [0, 0, 0.35],
+          [0, 0, 0.40],
+          [0, 0, 0.38],
+          [0.10, 0, 0.25],
+          [0, 0, 0.10],
+          [-0.06, 0, 0.04],
+          [0.10, 0, 0],
+          [0, 0, 0],
+          [0, 0, 0]
+        ]),
+        // LeftArm (x = +0.76) supports grip -> drops to belt -> slams mag -> racks slide -> returns
+        eulerTrack('LeftArm', rT, [
+          [-1.30, -0.42, -0.12], // CS2 two-handed support stance
+          [-1.18, -0.36, -0.05], // Release grip
+          [-0.45, -0.15, 0.18],  // Drop toward waist/belt pouch
+          [0.18, -0.05, 0.24],   // Grab fresh mag at belt
+          [-1.36, -0.48, -0.16], // Swing up & slam mag into RightHand grip
+          [-1.54, -0.44, -0.14], // Reach top of slide
+          [-1.26, -0.38, -0.10], // Pull slide back
+          [-1.42, -0.40, -0.12], // Release slide
+          [-1.30, -0.42, -0.12], // Return to CS2 two-handed support
+          [-1.30, -0.42, -0.12]
+        ]),
+        eulerTrack('Torso', rT, [
+          [0.02, 0.06, 0],
+          [0.04, 0.10, 0.03],
+          [0.05, 0.08, 0.04],
+          [0.06, -0.06, -0.03],
+          [0.02, 0.08, 0.02],
+          [0.03, 0.06, 0],
+          [0.05, 0.04, -0.02],
+          [0.01, 0.07, 0.01],
+          [0.02, 0.06, 0],
+          [0.02, 0.06, 0]
+        ]),
+        eulerTrack('Head', rT, [
+          [0.02, -0.05, 0],
+          [0.12, -0.10, 0.04],
+          [0.14, -0.08, 0.04],
+          [0.18, 0.10, -0.04],
+          [0.10, -0.08, 0.02],
+          [0.06, -0.06, 0],
+          [0.05, -0.04, 0],
+          [0.01, -0.06, 0],
+          [0.02, -0.05, 0],
+          [0.02, -0.05, 0]
+        ])
+      ]);
+
+      // 2) Deagle_Aim (1.8s loop): CS2 two-handed aim stance with subtle breathing
+      const deagleAimClip = new THREE.AnimationClip('Deagle_Aim', 1.8, [
+        eulerTrack('RightArm', [0, 0.9, 1.8], [
+          [-1.38, 0.14, 0.08],
+          [-1.42, 0.14, 0.08],
+          [-1.38, 0.14, 0.08]
+        ]),
+        eulerTrack('LeftArm', [0, 0.9, 1.8], [
+          [-1.30, -0.42, -0.12],
+          [-1.34, -0.42, -0.12],
+          [-1.30, -0.42, -0.12]
+        ]),
+        eulerTrack('Torso', [0, 0.9, 1.8], [
+          [0.02, 0.06, 0],
+          [0.04, 0.06, 0],
+          [0.02, 0.06, 0]
+        ]),
+        eulerTrack('Head', [0, 0.9, 1.8], [
+          [0.02, -0.05, 0],
+          [0.0, -0.05, 0],
+          [0.02, -0.05, 0]
+        ])
+      ]);
+
+      // 3) Idle (2.4s loop): Relaxed standing, arms down at sides (no clipping)
+      const idleClip = new THREE.AnimationClip('Idle', 2.4, [
+        eulerTrack('RightArm', [0, 1.2, 2.4], [
+          [0.03, 0, -armSplay],
+          [-0.04, 0, -armSplay - 0.03],
+          [0.03, 0, -armSplay]
+        ]),
+        eulerTrack('LeftArm', [0, 1.2, 2.4], [
+          [-0.03, 0, armSplay],
+          [0.04, 0, armSplay + 0.03],
+          [-0.03, 0, armSplay]
+        ]),
+        eulerTrack('Head', [0, 1.2, 2.4], [
+          [0, -0.05, 0],
+          [0.03, 0.05, 0],
+          [0, -0.05, 0]
+        ])
+      ]);
+
+      // 4) Walk (1.0s loop): Classic LEGO minifigure walk cycle
+      const walkClip = new THREE.AnimationClip('Walk', 1.0, [
+        eulerTrack('RightLeg', [0, 0.25, 0.5, 0.75, 1.0], [[0,0,0],[0.62,0,0],[0,0,0],[-0.62,0,0],[0,0,0]]),
+        eulerTrack('LeftLeg', [0, 0.25, 0.5, 0.75, 1.0], [[0,0,0],[-0.62,0,0],[0,0,0],[0.62,0,0],[0,0,0]]),
+        eulerTrack('RightArm', [0, 0.25, 0.5, 0.75, 1.0], [[0,0,-armSplay],[-0.55,0,-armSplay],[0,0,-armSplay],[0.55,0,-armSplay],[0,0,-armSplay]]),
+        eulerTrack('LeftArm', [0, 0.25, 0.5, 0.75, 1.0], [[0,0,armSplay],[0.55,0,armSplay],[0,0,armSplay],[-0.55,0,armSplay],[0,0,armSplay]]),
+        posTrack('Hips', [0, 0.25, 0.5, 0.75, 1.0], [[0,1.46,0],[0,1.52,0],[0,1.46,0],[0,1.52,0],[0,1.46,0]])
+      ]);
+
+      // 5) Wave (1.6s loop): Friendly wave with RightArm
+      const waveClip = new THREE.AnimationClip('Wave', 1.6, [
+        eulerTrack('RightArm', [0, 0.35, 0.65, 0.95, 1.25, 1.6], [
+          [0, 0, -armSplay],
+          [-2.55, 0, -0.35],
+          [-2.55, 0, -0.65],
+          [-2.55, 0, -0.28],
+          [-2.55, 0, -0.62],
+          [0, 0, -armSplay]
+        ]),
+        eulerTrack('Head', [0, 0.5, 1.1, 1.6], [
+          [0, 0, 0],
+          [0, -0.18, 0.08],
+          [0, -0.12, -0.06],
+          [0, 0, 0]
+        ])
+      ]);
+
+      return {
+        root,
+        clips: [deagleReloadClip, deagleAimClip, idleClip, walkClip, waveClip],
+        defaultAnim: 'Deagle_Reload',
+        camDist: 5.8,
+        camY: 2.2
+      };
+    }
+
+    // =========================================================================
+    // 2 & 6. CS2 OPERATIVES (2-Bone IK)
+    // =========================================================================
+    function solve2BoneIK(shPos, tPos, polePos, L1, L2) {
+      const toT = new THREE.Vector3().subVectors(tPos, shPos);
+      const d = Math.max(Math.abs(L1 - L2) + 0.001, Math.min(L1 + L2 - 0.001, toT.length()));
+      const dir = toT.clone().normalize();
+      const cosA = THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+      const angA = Math.acos(cosA);
+      const toPole = new THREE.Vector3().subVectors(polePos, shPos);
+      const bend = toPole.sub(dir.clone().multiplyScalar(toPole.dot(dir))).normalize();
+      if (bend.lengthSq() < 0.0001) bend.set(0, -1, 0);
+      const elbow = shPos.clone().addScaledVector(dir, Math.cos(angA) * L1).addScaledVector(bend, Math.sin(angA) * L1);
+      const uDir = new THREE.Vector3().subVectors(elbow, shPos).normalize();
+      const lDir = new THREE.Vector3().subVectors(tPos, elbow).normalize();
+      const qU = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), uDir);
+      const qL = qU.clone().invert().multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), lDir));
+      return { qU, qL };
+    }
+
+    function buildCS2Operative(isCT, primaryHex, accentHex) {
+      const root = new THREE.Group();
+      root.name = isCT ? 'CS2_CT' : 'CS2_T_Unarmed';
+      const clothMat = mat(primaryHex, 0.78, 0.05);
+      const pantsMat = mat(accentHex, 0.82, 0.05);
+      const gearMat = mat('#1e2228', 0.65, 0.2);
+      const skinMat = mat('#d6a47c', 0.5, 0.05);
+
+      const hips = new THREE.Group(); hips.name = 'Hips'; hips.position.y = 1.95; root.add(hips);
+      hips.add(new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.36, 0.52), pantsMat));
+
+      function makeLeg(side, name) {
+        const leg = new THREE.Group(); leg.name = name; leg.position.set(side * 0.26, -0.15, 0);
+        const u = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.9, 12), pantsMat); u.position.y = -0.45; leg.add(u);
+        const l = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.85, 12), pantsMat); l.position.y = -1.3; leg.add(l);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.48), gearMat); b.position.set(0, -1.7, 0.09); leg.add(b);
+        return leg;
+      }
+      hips.add(makeLeg(-1, 'R_Leg')); hips.add(makeLeg(1, 'L_Leg'));
+
+      const spine = new THREE.Group(); spine.name = 'Spine'; spine.position.y = 0.2; hips.add(spine);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.15, 0.56), clothMat); torso.position.y = 0.58; spine.add(torso);
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.85, 0.66), gearMat); vest.position.y = 0.62; spine.add(vest);
+
+      const head = new THREE.Group(); head.name = 'Head'; head.position.y = 1.24; spine.add(head);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 16), gearMat); skull.position.y = 0.28; head.add(skull);
+      const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.12), isCT ? mat('#38bdf8', 0.2, 0.6) : skinMat);
+      eyes.position.set(0, 0.31, 0.28); head.add(eyes);
+      if (isCT) {
+        const helm = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), clothMat);
+        helm.position.y = 0.32; head.add(helm);
+      }
+
+      const L1 = 0.66, L2 = 0.66;
+      const shR = new THREE.Vector3(-0.62, 1.04, 0), shL = new THREE.Vector3(0.62, 1.04, 0);
+      function makeArm(pos, uN, lN, hN, hasSock) {
+        const u = new THREE.Group(); u.name = uN; u.position.copy(pos);
+        const um = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, L1, 10), clothMat); um.position.y = -L1 / 2; u.add(um);
+        const l = new THREE.Group(); l.name = lN; l.position.y = -L1; u.add(l);
+        const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, L2, 10), clothMat); lm.position.y = -L2 / 2; l.add(lm);
+        const h = new THREE.Group(); h.name = hN; h.position.y = -L2; l.add(h);
+        h.add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.18), isCT ? gearMat : skinMat));
+        if (hasSock) { const s = new THREE.Group(); s.name = 'WeaponSocket'; s.position.set(0, -0.02, 0.08); h.add(s); }
+        return u;
+      }
+      spine.add(makeArm(shR, 'R_UpperArm', 'R_ForeArm', 'R_Hand', true));
+      spine.add(makeArm(shL, 'L_UpperArm', 'L_ForeArm', 'L_Hand', false));
+
+      const wp = new THREE.Group(); wp.name = 'WeaponPivot'; wp.position.set(-0.22, 0.72, 0.72); spine.add(wp);
+      let muzzleMesh = null;
+      if (isCT) {
+        const gun = buildWeaponMesh('ak47', '#262b33', '#16191f');
+        gun.scale.setScalar(0.88); gun.rotation.y = 0.38; wp.add(gun);
+        muzzleMesh = gun.getObjectByName('MuzzleFlash');
+      }
+
+      const poleR = new THREE.Vector3(-1.35, 0.25, 0.55), poleL = new THREE.Vector3(1.35, 0.25, 0.55);
+      function bakeIK(name, dur, steps, fn) {
+        const times = [], uL = [], lL = [], uR = [], lR = [], legL = [], legR = [], mSc = [];
+        for (let i = 0; i <= steps; i++) {
+          const p = i / steps; times.push(p * dur);
+          const st = fn(p);
+          const ikL = solve2BoneIK(shL, st.tL, poleL, L1, L2);
+          const ikR = solve2BoneIK(shR, st.tR, poleR, L1, L2);
+          uL.push(ikL.qU.x, ikL.qU.y, ikL.qU.z, ikL.qU.w);
+          lL.push(ikL.qL.x, ikL.qL.y, ikL.qL.z, ikL.qL.w);
+          uR.push(ikR.qU.x, ikR.qU.y, ikR.qU.z, ikR.qU.w);
+          lR.push(ikR.qL.x, ikR.qL.y, ikR.qL.z, ikR.qL.w);
+          const qLL = new THREE.Quaternion().setFromEuler(new THREE.Euler(st.leg || 0, 0, 0));
+          const qLR = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(st.leg || 0), 0, 0));
+          legL.push(qLL.x, qLL.y, qLL.z, qLL.w); legR.push(qLR.x, qLR.y, qLR.z, qLR.w);
+          const mf = st.flash ? 1 : 0.001; mSc.push(mf, mf, mf);
+        }
+        const tracks = [
+          new THREE.QuaternionKeyframeTrack('L_UpperArm.quaternion', times, uL),
+          new THREE.QuaternionKeyframeTrack('L_ForeArm.quaternion', times, lL),
+          new THREE.QuaternionKeyframeTrack('R_UpperArm.quaternion', times, uR),
+          new THREE.QuaternionKeyframeTrack('R_ForeArm.quaternion', times, lR),
+          new THREE.QuaternionKeyframeTrack('L_Leg.quaternion', times, legL),
+          new THREE.QuaternionKeyframeTrack('R_Leg.quaternion', times, legR)
+        ];
+        if (muzzleMesh) tracks.push(new THREE.VectorKeyframeTrack('MuzzleFlash.scale', times, mSc));
+        return new THREE.AnimationClip(name, dur, tracks);
+      }
+
+      const rIdle = (p) => ({ tR: new THREE.Vector3(-0.32, 0.66 + Math.sin(p * 6.28) * 0.03, 0.56), tL: new THREE.Vector3(0.08, 0.72 + Math.sin(p * 6.28) * 0.03, 0.92), leg: 0 });
+      const rWalk = (p) => ({ tR: new THREE.Vector3(-0.32, 0.66 + Math.abs(Math.sin(p * 6.28)) * 0.05, 0.56), tL: new THREE.Vector3(0.08, 0.72 + Math.abs(Math.sin(p * 6.28)) * 0.05, 0.92), leg: Math.sin(p * 6.28) * 0.58 });
+      const rShoot = (p) => { const k = p < 0.25 ? Math.sin((p / 0.25) * Math.PI) : 0; return { tR: new THREE.Vector3(-0.32, 0.66 + k * 0.06, 0.56 - k * 0.12), tL: new THREE.Vector3(0.08, 0.72 + k * 0.07, 0.92 - k * 0.12), leg: 0, flash: p < 0.2 }; };
+      const rReload = (p) => { const d = p > 0.2 && p < 0.7 ? Math.sin(((p - 0.2) / 0.5) * Math.PI) : 0; return { tR: new THREE.Vector3(-0.30, 0.72, 0.58), tL: new THREE.Vector3(0.06 + d * 0.25, 0.72 - d * 0.52, 0.85 - d * 0.25), leg: 0 }; };
+
+      const clips = isCT ? [
+        bakeIK('Idle', 1.6, 12, rIdle), bakeIK('Walk', 0.9, 14, rWalk),
+        bakeIK('Shoot', 0.35, 10, rShoot), bakeIK('Reload', 1.8, 16, rReload)
+      ] : [
+        bakeIK('Rifle_Idle', 1.6, 12, rIdle), bakeIK('Rifle_Walk', 0.9, 14, rWalk),
+        bakeIK('Rifle_Shoot', 0.35, 10, rShoot), bakeIK('Rifle_Reload', 1.8, 16, rReload),
+        bakeIK('Pistol_Idle', 1.6, 12, (p) => ({ tR: new THREE.Vector3(-0.22, 0.88 + Math.sin(p * 6.28) * 0.02, 0.88), tL: new THREE.Vector3(-0.10, 0.84 + Math.sin(p * 6.28) * 0.02, 0.82), leg: 0 })),
+        bakeIK('Pistol_Walk', 0.9, 14, (p) => ({ tR: new THREE.Vector3(-0.22, 0.88, 0.88), tL: new THREE.Vector3(-0.10, 0.84, 0.82), leg: Math.sin(p * 6.28) * 0.55 })),
+        bakeIK('Pistol_Shoot', 0.35, 10, (p) => { const k = p < 0.3 ? Math.sin((p / 0.3) * Math.PI) : 0; return { tR: new THREE.Vector3(-0.22, 0.88 + k * 0.1, 0.88 - k * 0.1), tL: new THREE.Vector3(-0.10, 0.84 + k * 0.1, 0.82 - k * 0.1), leg: 0 }; }),
+        bakeIK('Pistol_Reload', 1.8, 16, (p) => { const d = p > 0.2 && p < 0.7 ? Math.sin(((p - 0.2) / 0.5) * Math.PI) : 0; return { tR: new THREE.Vector3(-0.24, 0.92, 0.84), tL: new THREE.Vector3(-0.08 + d * 0.42, 0.84 - d * 0.55, 0.78 - d * 0.3), leg: 0 }; }),
+        bakeIK('Unarmed_Idle', 1.8, 12, (p) => ({ tR: new THREE.Vector3(-0.68, 0.15 + Math.sin(p * 6.28) * 0.03, 0.08), tL: new THREE.Vector3(0.68, 0.15 + Math.sin(p * 6.28) * 0.03, 0.08), leg: 0 })),
+        bakeIK('Unarmed_Walk', 0.9, 14, (p) => ({ tR: new THREE.Vector3(-0.68, 0.18, Math.sin(p * 6.28) * 0.38), tL: new THREE.Vector3(0.68, 0.18, -Math.sin(p * 6.28) * 0.38), leg: Math.sin(p * 6.28) * 0.58 }))
+      ];
+      return { root, clips, defaultAnim: clips[0].name, camDist: 6.4, camY: 2.2 };
+    }
+
+    // =========================================================================
+    // 3, 4, 5. WEAPONS (AK-47, DEAGLE, GLOCK-18)
+    // =========================================================================
+    function buildWeaponMesh(type, pHex, aHex) {
+      const g = new THREE.Group();
+      const metal = mat(pHex, 0.35, 0.75);
+      const accent = mat(aHex, 0.55, 0.2);
+      const dark = mat('#15181e', 0.65, 0.3);
+      const flashMat = new THREE.MeshBasicMaterial({ color: 0xffd147 });
+
+      if (type === 'ak47') {
+        g.name = 'AK47_Root';
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.32, 0.14), accent); grip.rotation.x = 0.22; g.add(grip);
+        const rec = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.78), metal); rec.position.set(0, 0.2, 0.28); g.add(rec);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.55), accent); stock.position.set(0, 0.14, -0.34); g.add(stock);
+        const hg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 0.44), accent); hg.position.set(0, 0.21, 0.88); g.add(hg);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.68, 12), dark); bar.rotation.x = Math.PI / 2; bar.position.set(0, 0.22, 1.38); g.add(bar);
+        const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.18), mat('#94a3b8', 0.25, 0.85)); bolt.name = 'Bolt'; bolt.position.set(0.08, 0.24, 0.32); g.add(bolt);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.46, 0.18), accent); mag.name = 'Magazine'; mag.position.set(0, -0.05, 0.44); mag.rotation.x = 0.28; g.add(mag);
+        const mf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), flashMat); mf.name = 'MuzzleFlash'; mf.position.set(0, 0.22, 1.76); mf.scale.setScalar(0.001); g.add(mf);
+      } else {
+        const isD = type === 'deagle';
+        g.name = isD ? 'Deagle_Root' : 'Glock_Root';
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.15), accent); grip.rotation.x = 0.18; g.add(grip);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.11, isD ? 0.64 : 0.52), accent); frame.position.set(0, 0.2, isD ? 0.24 : 0.18); g.add(frame);
+        const slide = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, isD ? 0.68 : 0.54), metal); slide.name = 'Slide'; slide.position.set(0, 0.28, isD ? 0.24 : 0.18); g.add(slide);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.11), dark); mag.name = 'Magazine'; mag.position.set(0, -0.02, 0); mag.rotation.x = 0.18; g.add(mag);
+        const mf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), flashMat); mf.name = 'MuzzleFlash'; mf.position.set(0, 0.28, isD ? 0.64 : 0.5); mf.scale.setScalar(0.001); g.add(mf);
+      }
+      return g;
+    }
+
+    function buildWeaponModel(type, pHex, aHex) {
+      const root = buildWeaponMesh(type, pHex, aHex);
+      const sName = type === 'ak47' ? 'Bolt' : 'Slide';
+      const sb = root.getObjectByName(sName).position.toArray();
+      const mb = root.getObjectByName('Magazine').position.toArray();
+      return {
+        root, defaultAnim: 'Idle', camDist: 2.8, camY: 0.3,
+        clips: [
+          new THREE.AnimationClip('Idle', 2.0, [eulerTrack(root.name, [0, 1, 2], [[0, 0, 0], [0.02, 0.03, 0], [0, 0, 0]])]),
+          new THREE.AnimationClip('Shoot', 0.3, [
+            posTrack(sName, [0, 0.08, 0.22, 0.3], [sb, [sb[0], sb[1], sb[2] - 0.18], sb, sb]),
+            eulerTrack(root.name, [0, 0.08, 0.25, 0.3], [[0, 0, 0], [-0.18, 0, 0], [0, 0, 0], [0, 0, 0]]),
+            scaleTrack('MuzzleFlash', [0, 0.05, 0.12, 0.3], [[0.001, 0.001, 0.001], [1.2, 1.2, 1.2], [0.001, 0.001, 0.001], [0.001, 0.001, 0.001]])
+          ]),
+          new THREE.AnimationClip('Reload', 1.8, [
+            posTrack('Magazine', [0, 0.35, 0.85, 1.25, 1.8], [mb, [mb[0], mb[1] - 0.65, mb[2] - 0.1], [mb[0], mb[1] - 0.65, mb[2] - 0.1], mb, mb]),
+            posTrack(sName, [0, 1.3, 1.5, 1.7, 1.8], [sb, sb, [sb[0], sb[1], sb[2] - 0.18], sb, sb]),
+            eulerTrack(root.name, [0, 0.3, 1.2, 1.8], [[0, 0, 0], [0.15, 0.2, 0.45], [0.15, 0.2, 0.45], [0, 0, 0]])
+          ]),
+          new THREE.AnimationClip('Inspect', 2.4, [
+            eulerTrack(root.name, [0, 0.8, 1.6, 2.4], [[0, 0, 0], [0.15, 0.85, -0.35], [-0.1, -0.75, 0.3], [0, 0, 0]])
+          ])
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 7, 8, 9, 10. ROBOT, DRONE, SPORTCAR, CRYSTAL
+    // =========================================================================
+    function buildRobot(p, a) {
+      const root = new THREE.Group(); root.name = 'Robot';
+      const m1 = mat(p, 0.3, 0.65), m2 = mat(a, 0.4, 0.5);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.4, 0.8), m1); body.position.y = 1.6; root.add(body);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.7, 0.75), m2); head.name = 'Head'; head.position.y = 2.7; root.add(head);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.16, 0.1), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })); eye.position.set(0, 0, 0.38); head.add(eye);
+      [-0.82, 0.82].forEach((x, i) => { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.2, 0.32), m2); arm.name = i === 0 ? 'R_Arm' : 'L_Arm'; arm.position.set(x, 1.6, 0); root.add(arm); });
+      [-0.36, 0.36].forEach((x) => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.9, 0.44), m2); leg.position.set(x, 0.45, 0); root.add(leg); });
+      return {
+        root, defaultAnim: 'Idle', camDist: 5.5, camY: 1.8,
+        clips: [new THREE.AnimationClip('Idle', 2.0, [
+          eulerTrack('Head', [0, 1, 2], [[0, -0.25, 0], [0, 0.25, 0], [0, -0.25, 0]]),
+          eulerTrack('L_Arm', [0, 1, 2], [[0.1, 0, 0], [-0.1, 0, 0], [0.1, 0, 0]]),
+          eulerTrack('R_Arm', [0, 1, 2], [[-0.1, 0, 0], [0.1, 0, 0], [-0.1, 0, 0]])
+        ])]
+      };
+    }
+
+    function buildDrone(p, a) {
+      const root = new THREE.Group(); root.name = 'Drone';
+      const body = new THREE.Group(); body.name = 'Body'; body.position.y = 1.6; root.add(body);
+      body.add(new THREE.Mesh(new THREE.SphereGeometry(0.48, 18, 14), mat(p, 0.25, 0.6)));
+      const tracks = [posTrack('Body', [0, 1, 2], [[0, 1.6, 0], [0, 1.9, 0], [0, 1.6, 0]])];
+      [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([sx, sz], i) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 1.0), mat(a, 0.4, 0.5));
+        arm.position.set(sx * 0.45, 0.05, sz * 0.45); arm.rotation.y = (sx * sz > 0 ? 1 : -1) * Math.PI / 4; body.add(arm);
+        const rot = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.03, 0.08), mat('#e2e8f0', 0.2, 0.4));
+        rot.name = `Rotor_${i}`; rot.position.set(sx * 0.78, 0.14, sz * 0.78); body.add(rot);
+        tracks.push(eulerTrack(`Rotor_${i}`, [0, 0.25, 0.5], [[0, 0, 0], [0, Math.PI, 0], [0, Math.PI * 2, 0]]));
+      });
+      return { root, clips: [new THREE.AnimationClip('Hover', 2.0, tracks)], defaultAnim: 'Hover', camDist: 4.8, camY: 1.6 };
+    }
+
+    function buildSportcar(p, a) {
+      const root = new THREE.Group(); root.name = 'Sportcar';
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 3.6), mat(p, 0.22, 0.7)); ch.position.y = 0.62; root.add(ch);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.48, 1.6), mat(a, 0.18, 0.5)); cab.position.set(0, 1.08, -0.15); root.add(cab);
+      const tracks = [];
+      [[-0.9, 1.15], [0.9, 1.15], [-0.9, -1.15], [0.9, -1.15]].forEach(([wx, wz], i) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16), mat('#1e293b', 0.7, 0.2));
+        w.name = `Wheel_${i}`; w.rotation.z = Math.PI / 2; w.position.set(wx, 0.38, wz); root.add(w);
+        tracks.push(eulerTrack(`Wheel_${i}`, [0, 0.5, 1], [[0, 0, Math.PI / 2], [Math.PI, 0, Math.PI / 2], [Math.PI * 2, 0, Math.PI / 2]]));
+      });
+      return { root, clips: [new THREE.AnimationClip('Drive', 1.0, tracks)], defaultAnim: 'Drive', camDist: 6.2, camY: 1.0 };
+    }
+
+    function buildCrystal(p, a) {
+      const root = new THREE.Group(); root.name = 'Crystal';
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), new THREE.MeshStandardMaterial({
+        color: p, emissive: a, emissiveIntensity: 0.35, roughness: 0.12, metalness: 0.3, wireframe: wireframeMode
+      }));
+      gem.name = 'Gem'; gem.position.y = 1.6; gem.scale.set(0.85, 1.5, 0.85); root.add(gem);
+      return {
+        root, defaultAnim: 'Float', camDist: 4.5, camY: 1.6,
+        clips: [new THREE.AnimationClip('Float', 2.4, [
+          posTrack('Gem', [0, 1.2, 2.4], [[0, 1.5, 0], [0, 1.95, 0], [0, 1.5, 0]]),
+          eulerTrack('Gem', [0, 1.2, 2.4], [[0, 0, 0], [0, Math.PI, 0], [0, Math.PI * 2, 0]])
+        ])]
+      };
+    }
+
+    // === MODELS REGISTRY (10 MODELS) ===
+    const MODELS = [
+      { id: 'lego-steve', label: '🧱 LEGO Стів', file: 'lego-steve.glb', p: '#0096c7', a: '#3b2c85', build: buildLegoSteve },
+      { id: 'cs2-t-unarmed', label: '💣 Терорист CS2 (без зброї)', file: 'cs2-t-unarmed.glb', p: '#4a5d43', a: '#8c7a5b', build: (p, a) => buildCS2Operative(false, p, a) },
+      { id: 'cs2-ak47', label: '🔫 AK-47', file: 'cs2-ak47.glb', p: '#2b303a', a: '#8b4513', build: (p, a) => buildWeaponModel('ak47', p, a) },
+      { id: 'cs2-deagle', label: '🔫 Дігл', file: 'cs2-deagle.glb', p: '#cbd5e1', a: '#1e293b', build: (p, a) => buildWeaponModel('deagle', p, a) },
+      { id: 'cs2-glock18', label: '🔫 Глок-18', file: 'cs2-glock18.glb', p: '#334155', a: '#1e293b', build: (p, a) => buildWeaponModel('glock', p, a) },
+      { id: 'cs2-ct', label: '🛡️ Спецназ CS2', file: 'cs2-ct.glb', p: '#2c4257', a: '#374151', build: (p, a) => buildCS2Operative(true, p, a) },
+      { id: 'robot', label: '🤖 Робот', file: 'robot.glb', p: '#6366f1', a: '#334155', build: buildRobot },
+      { id: 'drone', label: '🛸 Дрон', file: 'drone.glb', p: '#0ea5e9', a: '#334155', build: buildDrone },
+      { id: 'sportcar', label: '🏎️ Спорткар', file: 'sportcar.glb', p: '#ef4444', a: '#1e293b', build: buildSportcar },
+      { id: 'crystal', label: '💎 Кристал', file: 'crystal.glb', p: '#38bdf8', a: '#6366f1', build: buildCrystal }
+    ];
+
+    // === UI BINDINGS ===
+    const modelGrid = document.getElementById('model-grid');
+    const animButtons = document.getElementById('anim-buttons');
+    const activeModelName = document.getElementById('active-model-name');
+    const colorPrimary = document.getElementById('color-primary');
+    const colorAccent = document.getElementById('color-accent');
+    const btnPlayPause = document.getElementById('btn-play-pause');
+    const speedSlider = document.getElementById('speed-slider');
+    const speedVal = document.getElementById('speed-val');
+
+    function renderModelButtons() {
+      modelGrid.innerHTML = '';
+      MODELS.forEach((m) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const active = m.id === currentModelId;
+        b.className = active
+          ? 'px-2.5 py-2 rounded-xl text-left text-[11px] font-bold truncate bg-indigo-600/35 border border-indigo-400 text-white transition'
+          : 'px-2.5 py-2 rounded-xl text-left text-[11px] font-bold truncate bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 transition';
+        b.textContent = m.label;
+        b.onclick = () => selectModel(m.id, true);
+        modelGrid.appendChild(b);
+      });
+    }
+
+    function playClip(name) {
+      if (!mixer) return;
+      const clip = currentClips.find((c) => c.name === name) || currentClips[0];
+      if (!clip) return;
+      mixer.stopAllAction();
+      activeAction = mixer.clipAction(clip);
+      activeAction.reset().play();
+      activeAction.paused = !isPlaying;
+
+      Array.from(animButtons.children).forEach((b) => {
+        const isAct = b.dataset.anim === clip.name;
+        b.className = isAct
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/25 border border-cyan-400 text-cyan-200 transition'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition';
+      });
+    }
+
+    function updateStats() {
+      let meshes = 0;
+      let tris = 0;
+      if (activeRoot) {
+        activeRoot.traverse((o) => {
+          if (o.isMesh) {
+            meshes++;
+            const g = o.geometry;
+            tris += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+          }
+        });
+      }
+      document.getElementById('stat-meshes').textContent = meshes;
+      document.getElementById('stat-tris').textContent = Math.round(tris);
+      document.getElementById('stat-anims').textContent = currentClips.length;
+    }
+
+    function selectModel(id, resetColors = false) {
+      try {
+        const cfg = MODELS.find((m) => m.id === id) || MODELS[0];
+        currentModelId = cfg.id;
+        lastFileName = cfg.file;
+        activeModelName.textContent = cfg.label.replace(/^.+?\s/, '');
+
+        if (resetColors) {
+          colorPrimary.value = cfg.p;
+          colorAccent.value = cfg.a;
+        }
+        if (activeRoot) scene.remove(activeRoot);
+
+        const built = cfg.build(colorPrimary.value, colorAccent.value);
+        activeRoot = built.root;
+        currentClips = built.clips || [];
+        activeRoot.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+        scene.add(activeRoot);
+
+        mixer = new THREE.AnimationMixer(activeRoot);
+        animButtons.innerHTML = '';
+        currentClips.forEach((clip) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.anim = clip.name;
+          b.textContent = clip.name;
+          b.onclick = () => playClip(clip.name);
+          animButtons.appendChild(b);
+        });
+        if (currentClips.length > 0) {
+          playClip(built.defaultAnim || currentClips[0].name);
+        }
+
+        controls.target.set(0, built.camY || 1.6, 0);
+        camera.position.set(0, (built.camY || 1.6) + 0.5, built.camDist || 5.5);
+        controls.update();
+
+        renderModelButtons();
+        updateStats();
+      } catch (e) {
+        showErr(e.message || String(e));
+      }
+    }
+
+    btnPlayPause.onclick = () => {
+      isPlaying = !isPlaying;
+      if (activeAction) activeAction.paused = !isPlaying;
+      btnPlayPause.textContent = isPlaying ? '⏸ Пауза' : '▶ Грати';
+    };
+    speedSlider.oninput = () => {
+      animSpeed = parseFloat(speedSlider.value);
+      speedVal.textContent = animSpeed.toFixed(2) + 'x';
+    };
+    colorPrimary.oninput = () => selectModel(currentModelId, false);
+    colorAccent.oninput = () => selectModel(currentModelId, false);
+    document.getElementById('chk-autorotate').onchange = (e) => { controls.autoRotate = e.target.checked; };
+    document.getElementById('chk-wireframe').onchange = (e) => {
+      wireframeMode = e.target.checked;
+      if (activeRoot) {
+        activeRoot.traverse((o) => {
+          if (o.isMesh) {
+            const ms = Array.isArray(o.material) ? o.material : [o.material];
+            ms.forEach((m) => { if (m) m.wireframe = wireframeMode; });
+          }
+        });
+      }
+    };
+    document.getElementById('chk-grid').onchange = (e) => { grid.visible = e.target.checked; };
+    document.getElementById('btn-reset-cam').onclick = () => selectModel(currentModelId, false);
+
+    // === TWO-STAGE MOBILE GLB EXPORT ===
+    const exporter = new GLTFExporter();
+    const exportModal = document.getElementById('export-modal');
+    const exportMeta = document.getElementById('export-meta');
+    const linkDownload = document.getElementById('link-download');
+    const copyStatus = document.getElementById('copy-status');
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let bin = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+
+    function runExportGLB() {
+      if (!activeRoot) return;
+      copyStatus.textContent = '';
+      exportMeta.textContent = 'Збірка бінарного .GLB...';
+      if (window.innerWidth < 640 && window.__togglePanel) window.__togglePanel(false);
+      exportModal.classList.remove('hidden');
+      exportModal.classList.add('flex');
+
+      exporter.parse(
+        activeRoot,
+        (result) => {
+          if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+          lastBlob = new Blob([result], { type: 'application/octet-stream' });
+          lastBlobUrl = URL.createObjectURL(lastBlob);
+          lastBase64 = arrayBufferToBase64(result);
+
+          linkDownload.href = lastBlobUrl;
+          linkDownload.download = lastFileName;
+          exportMeta.textContent = `Файл: ${lastFileName} • Розмір: ${(lastBlob.size / 1024).toFixed(1)} КБ • Анімацій: ${currentClips.length}`;
+        },
+        (err) => {
+          exportMeta.textContent = 'Помилка експорту: ' + err;
+          showErr('Помилка експорту GLB: ' + err);
+        },
+        { binary: true, animations: currentClips }
+      );
+    }
+
+    document.getElementById('fab-export').onclick = runExportGLB;
+    document.getElementById('btn-panel-export').onclick = runExportGLB;
+
+    document.getElementById('btn-share').onclick = async () => {
+      if (!lastBlob) return;
+      try {
+        const file = new File([lastBlob], lastFileName, { type: 'application/octet-stream' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: lastFileName });
+        } else {
+          copyStatus.textContent = 'ℹ️ Поділитися недоступне тут — використай «Скачати .GLB» або «Base64»';
+        }
+      } catch (_) {}
+    };
+
+    document.getElementById('btn-copy-b64').onclick = () => {
+      if (!lastBase64) return;
+      const ta = document.createElement('textarea');
+      ta.value = lastBase64;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        copyStatus.textContent = '✅ Base64 скопійовано в буфер обміну!';
+      } catch (_) {
+        copyStatus.textContent = '⚠️ Не вдалося скопіювати автоматично';
+      }
+      document.body.removeChild(ta);
+    };
+
+    // === RESIZE & ANIMATION LOOP ===
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (mixer && isPlaying) mixer.update(dt * animSpeed);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    selectModel('lego-steve', true);
+    animate();
+  </script>
+</body>
+</html>
